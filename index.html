@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>Trading Journal Pro</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+:root{
+  --bg:#0d1117;
+  --card:#161b22;
+  --text:#e5e7eb;
+  --green:#16a34a;
+  --red:#dc2626;
+  --blue:#38bdf8;
+}
+*{box-sizing:border-box;font-family:Tajawal}
+body{margin:0;background:var(--bg);color:var(--text)}
+header{
+  display:flex;align-items:center;gap:10px;
+  padding:15px;background:#020617
+}
+button{cursor:pointer}
+#menu{font-size:22px;background:none;color:#fff;border:none}
+
+aside{
+  position:fixed;top:0;right:-260px;width:260px;height:100%;
+  background:#020617;padding:20px;transition:.3s
+}
+aside.active{right:0}
+aside a{
+  display:block;color:#fff;text-decoration:none;
+  padding:10px;border-radius:6px
+}
+aside a:hover{background:#1e293b}
+
+main{padding:20px}
+section{display:none}
+section.active{display:block}
+
+.cards{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+  gap:15px
+}
+.card{
+  background:var(--card);padding:15px;border-radius:12px;text-align:center
+}
+.card h3{margin:5px 0;font-size:14px;color:#9ca3af}
+.card span{font-size:22px;font-weight:bold}
+
+table{
+  width:100%;border-collapse:collapse;margin-top:15px
+}
+th,td{
+  padding:8px;border-bottom:1px solid #334155;text-align:center
+}
+th{color:#9ca3af}
+
+input,select,textarea{
+  width:100%;padding:6px;border-radius:6px;
+  border:none;background:#020617;color:#fff
+}
+textarea{resize:vertical}
+
+form{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+  gap:10px
+}
+
+.calendar{
+  display:grid;grid-template-columns:repeat(7,1fr);gap:10px
+}
+.day{
+  background:#020617;border-radius:10px;
+  padding:10px;text-align:center;font-size:13px
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <button id="menu">☰</button>
+  <h2>Trading Journal Pro</h2>
+</header>
+
+<aside id="sidebar">
+  <a data-sec="dashboard">Dashboard</a>
+  <a data-sec="trades">Trades</a>
+  <a data-sec="charts">Chart</a>
+  <a data-sec="calendar">Calendar</a>
+</aside>
+
+<main>
+
+<!-- DASHBOARD -->
+<section id="dashboard" class="active">
+  <div class="cards">
+    <div class="card"><h3>رأس المال</h3><span id="capital">0</span></div>
+    <div class="card"><h3>الربح</h3><span id="profit">0</span></div>
+    <div class="card"><h3>الخسارة</h3><span id="loss">0</span></div>
+    <div class="card"><h3>عدد الصفقات</h3><span id="count">0</span></div>
+    <div class="card"><h3>رابحة</h3><span id="wins">0</span></div>
+    <div class="card"><h3>خاسرة</h3><span id="loses">0</span></div>
+    <div class="card"><h3>أفضل جلسة</h3><span id="best">-</span></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr><th>السوق</th><th>الرمز</th><th>PNL</th></tr>
+    </thead>
+    <tbody id="log"></tbody>
+  </table>
+</section>
+
+<!-- TRADES -->
+<section id="trades">
+<form id="tradeForm">
+  <input placeholder="السوق" id="market">
+  <input placeholder="الرمز" id="symbol">
+  <select id="session">
+    <option>Asia</option><option>London</option><option>NY</option>
+  </select>
+  <select id="type">
+    <option value="buy">Buy</option>
+    <option value="sell">Sell</option>
+  </select>
+  <input type="number" placeholder="دخول" id="entry">
+  <input type="number" placeholder="خروج" id="exit">
+  <input type="number" placeholder="الحجم" id="size">
+  <input placeholder="الاستراتيجية" id="strategy">
+  <input placeholder="الحالة النفسية" id="psych">
+  <textarea placeholder="ملاحظات" id="notes"></textarea>
+  <button type="submit">إضافة الصفقة</button>
+</form>
+</section>
+
+<!-- CHARTS -->
+<section id="charts">
+  <canvas id="equity"></canvas>
+  <br>
+  <canvas id="bars"></canvas>
+</section>
+
+<!-- CALENDAR -->
+<section id="calendar">
+  <div class="calendar" id="cal"></div>
+</section>
+
+</main>
+
+<script>
+const sidebar=document.getElementById("sidebar");
+menu.onclick=()=>sidebar.classList.toggle("active");
+sidebar.querySelectorAll("a").forEach(a=>{
+  a.onclick=()=>{
+    document.querySelectorAll("section").forEach(s=>s.classList.remove("active"));
+    document.getElementById(a.dataset.sec).classList.add("active");
+    sidebar.classList.remove("active");
+  }
+});
+
+let capital=1000;
+let trades=JSON.parse(localStorage.trades||"[]");
+
+const equityCtx=document.getElementById("equity");
+const barCtx=document.getElementById("bars");
+
+const equityChart=new Chart(equityCtx,{
+  type:"line",
+  data:{labels:[],datasets:[{data:[],borderWidth:2}]},
+  options:{plugins:{legend:{display:false}}}
+});
+
+const barChart=new Chart(barCtx,{
+  type:"bar",
+  data:{labels:[],datasets:[{data:[]}]},
+  options:{plugins:{legend:{display:false}}}
+});
+
+function render(){
+  let profit=0,loss=0,w=0,l=0;
+  let equity=[capital];
+  let sessions={};
+  log.innerHTML="";
+  cal.innerHTML="";
+
+  trades.forEach((t,i)=>{
+    if(t.pnl>0){profit+=t.pnl;w++}
+    else if(t.pnl<0){loss+=-t.pnl;l++}
+    equity.push(equity[equity.length-1]+t.pnl);
+
+    sessions[t.session]=(sessions[t.session]||0)+t.pnl;
+
+    log.innerHTML+=`<tr>
+      <td>${t.market}</td><td>${t.symbol}</td>
+      <td style="color:${t.pnl>0?'#16a34a':t.pnl<0?'#dc2626':'#38bdf8'}">
+      ${t.pnl.toFixed(2)}</td></tr>`;
+  });
+
+  capitalSpan.textContent=capital.toFixed(2);
+  profitSpan.textContent=profit.toFixed(2);
+  lossSpan.textContent=loss.toFixed(2);
+  countSpan.textContent=trades.length;
+  wins.textContent=w;loses.textContent=l;
+
+  best.textContent=Object.keys(sessions).sort((a,b)=>sessions[b]-sessions[a])[0]||"-";
+
+  equityChart.data.labels=equity.map((_,i)=>i);
+  equityChart.data.datasets[0].data=equity;
+  equityChart.update();
+
+  barChart.data.labels=trades.map((_,i)=>i+1);
+  barChart.data.datasets[0].data=trades.map(t=>t.pnl);
+  barChart.update();
+
+  trades.forEach((t,i)=>{
+    const d=document.createElement("div");
+    d.className="day";
+    d.innerHTML=`<b>${i+1}</b><br>${t.pnl.toFixed(1)}`;
+    d.style.background=t.pnl>0?varGreen():t.pnl<0?varRed():varBlue();
+    cal.appendChild(d);
+  });
+}
+
+function varGreen(){return "#16a34a"}
+function varRed(){return "#dc2626"}
+function varBlue(){return "#38bdf8"}
+
+tradeForm.onsubmit=e=>{
+  e.preventDefault();
+  let pnl=(type.value==="buy"?(exit.value-entry.value):(entry.value-exit.value))*size.value;
+  trades.push({
+    market:market.value,symbol:symbol.value,
+    session:session.value,pnl
+  });
+  localStorage.trades=JSON.stringify(trades);
+  render();
+};
+
+render();
+</script>
+
+</body>
+</html>
